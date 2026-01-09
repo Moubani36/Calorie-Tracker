@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calorie Tracker App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .image-preview {
+            max-width: 100%;
+            max-height: 300px;
+            object-fit: cover;
+            border-radius: 8px;
+        }
+        .card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+        }
+        .gradient-bg {
+            background: linear-gradient(135deg, #6ee7b7, #3b82f6);
+        }
+        .circular-progress {
+            position: relative;
+            width: 60px;
+            height: 60px;
+            display: inline-block;
+            margin: 0 10px;
+        }
+        .circular-progress svg {
+            transform: rotate(-90deg);
+        }
+        .circular-progress circle {
+            fill: none;
+            stroke-width: 6;
+        }
+        .circular-progress .bg {
+            stroke: #e5e7eb;
+        }
+        .circular-progress .fg {
+            stroke-linecap: round;
+        }
+        .circular-progress .calories { stroke: #ef4444; }
+        .circular-progress .protein { stroke: #3b82f6; }
+        .circular-progress .carbs { stroke: #10b981; }
+        .circular-progress .fats { stroke: #f59e0b; }
+        .circular-progress span {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 12px;
+            font-weight: bold;
+            color: #1f2937;
+        }
+        .error-message {
+            background-color: #fee2e2;
+            border: 1px solid #ef4444;
+            padding: 1rem;
+            border-radius: 8px;
+        }
+        .nutrient-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col">
+    <header class="gradient-bg text-white py-6 text-center">
+        <h1 class="text-3xl md:text-4xl font-bold">Calorie Tracker</h1>
+        <p class="mt-2 text-sm md:text-base">Upload a photo to estimate calories</p>
+    </header>
+
+    <main class="flex-grow container mx-auto px-4 py-8">
+        <section class="max-w-2xl mx-auto bg-white rounded-lg shadow-md p-6 mb-8">
+            <h2 class="text-xl md:text-2xl font-semibold mb-4 text-center">Upload Food Image</h2>
+            <div class="flex flex-col items-center">
+                <input type="file" id="foodImage" accept="image/jpeg,image/png" capture="camera"
+                       class="mb-4 p-2 border rounded-md w-full max-w-xs" aria-label="Upload a food image to analyze calories">
+                <div id="previewContainer" class="mb-4 hidden">
+                    <img id="imagePreview" class="image-preview" src="" alt="Food Preview">
+                </div>
+                <div id="loading" class="hidden text-center text-blue-500">
+                    <svg class="animate-spin h-8 w-8 mx-auto" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                    </svg>
+                    <p class="mt-2">Analyzing...</p>
+                </div>
+                <button id="analyzeBtn"
+                        class="bg-blue-500 text-white px-6 py-2 rounded-md hover:bg-blue-600 disabled:bg-gray-400"
+                        disabled>
+                    Analyze Calories
+                </button>
+            </div>
+            <p class="text-sm text-gray-500 mt-2">Tip: Use clear, well-lit photos under 20MB.</p>
+        </section>
+
+        <section id="results" class="grid gap-6 md:grid-cols-2 lg:grid-cols-3" aria-live="polite">
+            <!-- Results will be dynamically added here -->
+        </section>
+    </main>
+
+    <footer class="gradient-bg text-white text-center py-4">
+        <p>&copy; 2025 Calorie Tracker App</p>
+    </footer>
+
+    <script>
+        const foodImageInput = document.getElementById('foodImage');
+        const imagePreview = document.getElementById('imagePreview');
+        const previewContainer = document.getElementById('previewContainer');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const resultsSection = document.getElementById('results');
+        const loadingIndicator = document.getElementById('loading');
+
+        // Handle image upload and preview with validation
+        foodImageInput.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            const validTypes = ['image/jpeg', 'image/png'];
+            if (file) {
+                if (!validTypes.includes(file.type)) {
+                    alert('Please upload a valid image (JPEG or PNG).');
+                    foodImageInput.value = '';
+                    previewContainer.classList.add('hidden');
+                    analyzeBtn.disabled = true;
+                } else if (file.size > 20 * 1024 * 1024) {
+                    alert('Image too large. Please use a file under 20MB.');
+                    foodImageInput.value = '';
+                    previewContainer.classList.add('hidden');
+                    analyzeBtn.disabled = true;
+                } else {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        imagePreview.src = e.target.result;
+                        previewContainer.classList.remove('hidden');
+                        analyzeBtn.disabled = false;
+                    };
+                    reader.readAsDataURL(file);
+                }
+            }
+        });
+
+        // Circular progress indicator function
+        function createCircularProgress(value, max, className, label, unit) {
+            const percentage = Math.min((value / max) * 100, 100);
+            const offset = 100 - percentage;
+            return `
+                <div class="circular-progress" title="${label}: ${value}${unit}">
+                    <svg width="60" height="60">
+                        <circle class="bg" cx="30" cy="30" r="20"></circle>
+                        <circle class="fg ${className}" cx="30" cy="30" r="20"
+                                stroke-dasharray="100" stroke-dashoffset="${offset}"></circle>
+                    </svg>
+                    <span>${value}${unit}</span>
+                </div>
+            `;
+        }
+
+        // Fallback dummy response for testing
+        const dummyResponse = {
+            items: [
+                { item_name: 'Puri', total_calories: 300.5, total_protien: 4.6, total_carbs: 54.6, total_fats: 12.2 },
+                { item_name: 'Pickled radish and carrot', total_calories: 20, total_protien: 0.48, total_carbs: 4.51, total_fats: 0.04 },
+                { item_name: 'Potato sabji', total_calories: 200, total_protien: 2.3, total_carbs: 36, total_fats: 10 }
+            ]
+        };
+
+        // Handle analyze button click
+        analyzeBtn.addEventListener('click', async () => {
+            analyzeBtn.disabled = true;
+            analyzeBtn.textContent = 'Analyzing...';
+            loadingIndicator.classList.remove('hidden');
+            resultsSection.innerHTML = '';
+
+            try {
+                // Step 1: Upload image to ImgBB
+                const file = foodImageInput.files[0];
+                const formData = new FormData();
+                formData.append('image', file);
+                const imgbbResponse = await fetch('https://api.imgbb.com/1/upload?key=caa9e987e52508e76795ed3edebc273a', {
+                    method: 'POST',
+                    body: formData
+                });
+                if (!imgbbResponse.ok) {
+                    const errorText = await imgbbResponse.text();
+                    console.error('ImgBB Error:', errorText);
+                    throw new Error(`Image upload failed (Status ${imgbbResponse.status}). Check console for details.`);
+                }
+                const imgbbData = await imgbbResponse.json();
+                console.log('ImgBB Response:', imgbbData);
+                const imageUrl = imgbbData.data.url;
+                console.log('Generated Image URL:', imageUrl);
+                if (!imageUrl || !imageUrl.startsWith('https://i.ibb.co/')) {
+                    throw new Error('Invalid or inaccessible image URL from ImgBB.');
+                }
+
+                // Step 2: Call Groq API with image URL
+                const groqPayload = {
+                    messages: [{
+                        role: 'user',
+                        content: [
+                            {
+                                type: 'text',
+                                text: 'Give calories of each item in this image in this below JSON format only\n {items:[{item_name:name of item, total_calories:in gm, total_protien:in gm, total_carbs:in gm, total_fats:in gm},...]}'
+                            },
+                            {
+                                type: 'image_url',
+                                image_url: { url: imageUrl }
+                            }
+                        ]
+                    }],
+                    model: 'meta-llama/llama-4-maverick-17b-128e-instruct',
+                    temperature: 1,
+                    max_completion_tokens: 1024,
+                    top_p: 1,
+                    stream: false,
+                    response_format: { type: 'json_object' },
+                    stop: null
+                };
+                console.log('Groq Request Payload:', JSON.stringify(groqPayload));
+                const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer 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'
+                    },
+                    body: JSON.stringify(groqPayload)
+                });
+                if (!groqResponse.ok) {
+                    const errorText = await groqResponse.text();
+                    console.error('Groq API Error:', errorText);
+                    let errorMessage = 'Calorie analysis failed';
+                    if (groqResponse.status === 400) {
+                        errorMessage = 'Invalid request. Check image URL or API payload format.';
+                        if (errorText.includes('invalid image')) {
+                            errorMessage += ' The image URL may be invalid or inaccessible. Try a different photo.';
+                        } else if (errorText.includes('model')) {
+                            errorMessage += ' The model may not support this task. Check Groq documentation.';
+                        } else if (errorText.includes('response_format')) {
+                            errorMessage += ' The response format may be incompatible with vision tasks.';
+                        } else {
+                            errorMessage += ' Unknown 400 error. Check payload structure.';
+                        }
+                    } else if (groqResponse.status === 401) {
+                        errorMessage = 'Invalid API key. Please update your Groq API key.';
+                    } else if (groqResponse.status === 404) {
+                        errorMessage = 'Model not found. Check Groq API documentation for available models.';
+                    } else if (groqResponse.status === 429) {
+                        errorMessage = 'Rate limit exceeded. Try again later.';
+                    }
+                    throw new Error(`${errorMessage} (Status ${groqResponse.status}). Check console for details.`);
+                }
+                const groqData = await groqResponse.json();
+                console.log('Groq Response:', groqData);
+                let foodItems;
+                try {
+                    foodItems = JSON.parse(groqData.choices[0].message.content).items;
+                } catch (e) {
+                    console.error('Error parsing Groq content:', groqData.choices[0].message.content);
+                    throw new Error('Invalid response format from calorie analysis.');
+                }
+
+                // Normalize typo keys (toal_carbs, toal_fats)
+                foodItems = foodItems.map(item => ({
+                    item_name: item.item_name,
+                    total_calories: item.total_calories,
+                    total_protien: item.total_protien,
+                    total_carbs: item.toal_carbs || item.total_carbs || 0,
+                    total_fats: item.toal_fats || item.total_fats || 0
+                }));
+
+                // Step 3: Render results with updated UI
+                if (!foodItems || !Array.isArray(foodItems) || foodItems.length === 0) {
+                    throw new Error('No food items detected in the image.');
+                }
+                const totalCalories = foodItems.reduce((sum, item) => sum + (item.total_calories || 0), 0);
+                foodItems.forEach(item => {
+                    const card = document.createElement('div');
+                    card.className = 'card bg-white rounded-lg shadow-md p-6';
+                    card.innerHTML = `
+                        <h3 class="text-lg font-semibold text-gray-800">${item.item_name} (1)</h3>
+                        <div class="mt-4">
+                            <div class="nutrient-row">
+                                ${createCircularProgress(item.total_calories, 500, 'calories', 'Calories', 'kcal')}
+                                <span class="text-gray-600">Calories: ${item.total_calories} kcal</span>
+                            </div>
+                            <div class="nutrient-row">
+                                ${createCircularProgress(item.total_protien, 50, 'protein', 'Protein', 'g')}
+                                <span class="text-gray-600">Protein: ${item.total_protien} g</span>
+                            </div>
+                            <div class="nutrient-row">
+                                ${createCircularProgress(item.total_carbs, 100, 'carbs', 'Carbs', 'g')}
+                                <span class="text-gray-600">Carbs: ${item.total_carbs} g</span>
+                            </div>
+                            <div class="nutrient-row">
+                                ${createCircularProgress(item.total_fats, 50, 'fats', 'Fats', 'g')}
+                                <span class="text-gray-600">Fats: ${item.total_fats} g</span>
+                            </div>
+                        </div>
+                    `;
+                    resultsSection.appendChild(card);
+                });
+
+                // Add total calories card
+                const totalCard = document.createElement('div');
+                totalCard.className = 'card bg-white rounded-lg shadow-md p-6 col-span-full';
+                totalCard.innerHTML = `
+                    <h3 class="text-lg font-semibold text-gray-800">Total Calories</h3>
+                    <p class="text-xl font-bold text-gray-800 mt-4">${totalCalories.toFixed(1)} kcal</p>
+                `;
+                resultsSection.appendChild(totalCard);
+            } catch (error) {
+                console.error('Error details:', error);
+                resultsSection.innerHTML = `
+                    <div class="text-red-500 text-center error-message">
+                        Error: ${error.message}<br>
+                        Please check your API key, network, or try a different image with clear focus and under 20MB.
+                    </div>
+                `;
+            }
+
+            analyzeBtn.disabled = false;
+            analyzeBtn.textContent = 'Analyze Calories';
+            loadingIndicator.classList.add('hidden');
+        });
+    </script>
+</body>
+</html>
